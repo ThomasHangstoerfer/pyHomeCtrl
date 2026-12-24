@@ -427,7 +427,7 @@ class WeatherWidget(FloatLayout):
                 #print(message.topic, ': ', payload)
                 boiler_data = json.loads(payload)
                 outdoortemp = boiler_data["outdoortemp"]
-                print('outdoortemp', outdoortemp)
+                #print('outdoortemp', outdoortemp)
                 self.ww_temp.text = '{}°C'.format(int(float(outdoortemp)))
 
         except Exception as err:

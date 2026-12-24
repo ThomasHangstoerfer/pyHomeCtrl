@@ -445,13 +445,13 @@ class Smarthome:
         device = ev["device"]
         if device == "BadThermostat_Climate":
             if ev["reading"] == "humidity":
-                print("BadThermostat_Climate: Humidity: " + ev["value"])
+                #print("BadThermostat_Climate: Humidity: " + ev["value"])
                 self.smarthomewidget.badItem.subwidget.hum = ev["value"] + "%"
             elif ev["reading"] == "measured-temp":
-                print("BadThermostat_Climate: measured-temp: " + ev["value"])
+                #print("BadThermostat_Climate: measured-temp: " + ev["value"])
                 self.smarthomewidget.badItem.subwidget.temp = ev["value"] + u"°C"
             elif ev["reading"] == "desired-temp":
-                print("BadThermostat_Climate: desired-temp: " + ev["value"])
+                #print("BadThermostat_Climate: desired-temp: " + ev["value"])
                 self.smarthomewidget.badItem.subwidget.desired_temp = ev["value"] + u"°C"
         elif device == "BadFenster":
             print("BadFenster: " + ev["value"])
