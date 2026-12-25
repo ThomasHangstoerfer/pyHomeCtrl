@@ -29,6 +29,7 @@ bh_lock = Lock()
 
 class BH1750:
     DEVICE = 0x23  # Default device I2C address
+    last_light = 0
 
     POWER_DOWN = 0x00  # No active state
     POWER_ON = 0x01  # Power on
@@ -69,22 +70,25 @@ class BH1750:
             result = 0
         return result
 
+    def get_cached_light(self):
+        return self.last_light
+
     def readLight(self, addr=DEVICE):
         # Read data from I2C interface
         data = 0
         try:
-            bh_lock.acquire()
-            if self.bus:
-                data = self.bus.read_i2c_block_data(addr, BH1750.ONE_TIME_HIGH_RES_MODE_1)
-            else:
-                data = None
+            with bh_lock:
+                if self.bus:
+                    # ONE_TIME_HIGH_RES_MODE typically needs ~120ms conversion time
+                    self.bus.write_byte(addr, BH1750.ONE_TIME_HIGH_RES_MODE_1)
+                    time.sleep(0.12)
+                    data = self.bus.read_i2c_block_data(addr, BH1750.ONE_TIME_HIGH_RES_MODE_1)
+                    BH1750.last_light = self.convertToNumber(data)
+                else:
+                    data = None
         except Exception as e:
             print('BH1750: Exception', e)
-        try:
-            bh_lock.release()
-        except Exception as e:
-            print('BH1750: Release-Exception', e)
-        return self.convertToNumber(data)
+        return self.last_light
 
 
 def main():

@@ -7,11 +7,12 @@ from kivy.uix.label import Label
 from kivy.uix.checkbox import CheckBox
 from kivy.uix.slider import Slider
 from kivy.uix.boxlayout import BoxLayout
+from kivy.clock import Clock
 
 import os
 
 from settings import Settings
-from utils import RepeatedTimer, running_on_pi
+from utils import running_on_pi
 from display_ctrl import DisplayControl
 from bh1750 import BH1750
 
@@ -61,13 +62,15 @@ class SettingsPopup(Popup):
 
         self.BH1750 = BH1750()
         # print('Light: %i' % self.BH1750.readLight())
-        self.brightness_update_timer = RepeatedTimer(2, self.update_brightness, "SettingsPopup.__init__() brightness_update_timer")
+        self.brightness_update_timer = Clock.schedule_interval(self.update_brightness, 2)
 
         self.bind(on_dismiss=self.dismiss_popup)
         Settings().addListener(self.update)
 
     def finish(self):
-        self.brightness_update_timer.finish()
+        if self.brightness_update_timer is not None:
+            self.brightness_update_timer.cancel()
+            self.brightness_update_timer = None
 
     def on_checkbox_active(self, a, checked):
         print('on_checkbox_active(', checked)
@@ -87,7 +90,7 @@ class SettingsPopup(Popup):
         Settings().setDisplayBrightness(int(val))
 
     def update_brightness(self, arg):
-        b = self.BH1750.readLight()
+        b = self.BH1750.get_cached_light()
         # print('SettingsPopup() Light: %i' % b)
         self.brightness_label.text = 'Brightness [' + str(int(b)) + ' lx]'
 

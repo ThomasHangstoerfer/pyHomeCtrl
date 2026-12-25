@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.uix.widget import Widget
 from kivy.uix.checkbox import CheckBox
@@ -53,7 +54,7 @@ class DisplayControl(object):
 
         self.popup = DisplayOffPopup(auto_dismiss=True, title='', size_hint=(1.0, 1.0))
         self.rt = RepeatedTimer(Settings().display_off_timeout, self.displayOff, "DisplayControl.__init__() rt")
-        self.brightness_update_timer = RepeatedTimer(2.0, self.update_brightness, "DisplayControl.__init__() brightness_update_timer")
+        self.brightness_update_timer = Clock.schedule_interval(self.update_brightness, 2.0)
 
         Settings().addListener(self.update_settings)
 
@@ -87,7 +88,7 @@ class DisplayControl(object):
     def update_brightness(self, arg):
         if not Settings().autobrightness:
             return
-        light = self.BH1750.readLight()
+        light = self.BH1750.get_cached_light()
         if light > 30:
             light = 255  # set to max starting at 100 lx
         elif light > 29:
@@ -140,7 +141,8 @@ class DisplayControl(object):
         #    t.tm_hour, t.tm_min, self.is_earlier(5, 35), self.is_later(11, 39)))
 
         #  if self.is_earlier(11, 35) or self.is_later(11, 39):
-        if self.is_earlier(5, 30) or self.is_later(23, 30):
+        #if self.is_earlier(5, 30) or self.is_later(23, 30):
+        if self.is_earlier(5, 30) or self.is_later(11, 55):
             pass
         else:
             print('turn off')
@@ -175,7 +177,9 @@ class DisplayControl(object):
         print( 'DisplayControl.stop()')
         self.displayOn()
         self.rt.finish()
-        self.brightness_update_timer.finish()
+        if self.brightness_update_timer is not None:
+            self.brightness_update_timer.cancel()
+            self.brightness_update_timer = None
 
     def lock(self):
         # DisplayControl.old_display_off_active = DisplayControl.display_off_active

@@ -247,12 +247,11 @@ class VerboseClock(ColoredGridLayout):
 
     def on_get_focus(self):
         print( 'VerboseClock.on_get_focus() self %s' % self)
-        self.update(0)
-        #self.update_event = Clock.schedule_interval(homectrlTabbedPanel.doorCamItem.subwidget.update, 2)
-        #if self.update_event is not None:
-        #   self.update_event = Clock.schedule_interval(self.update, 2)
-        self.update_event = Clock.schedule_once(self.update, 2)
+        if self.update_event is not None:
+            self.update_event.cancel()
+            self.update_event = None
         self.has_focus = True
+        self.update(0)
 
     def on_release_focus(self):
         print( 'VerboseClock.on_release_focus() self %s' % self)

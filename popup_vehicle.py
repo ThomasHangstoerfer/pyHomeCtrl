@@ -223,7 +223,7 @@ class VehiclePopup(Popup):
 
         try:
 
-            r = requests.get("http://192.168.1.2:1880/energy/battery_soc_history")
+            r = requests.get("http://192.168.1.2:1880/energy/battery_soc_history", timeout=3)
             battery_soc_history = r.json()
 
             self.graph_container.clear_widgets()
@@ -259,10 +259,10 @@ class VehiclePopup(Popup):
         self.button_pvpower.color = (0, 1, 0, 1)
         try:
 
-            r = requests.get("http://192.168.1.2:1880/energy/pv_power")
+            r = requests.get("http://192.168.1.2:1880/energy/pv_power", timeout=3)
             pv_power = r.json()
 
-            r = requests.get("http://192.168.1.2:1880/energy/power_to_grid")
+            r = requests.get("http://192.168.1.2:1880/energy/power_to_grid", timeout=3)
             power_to_grid = r.json()
 
             self.graph_container.clear_widgets()

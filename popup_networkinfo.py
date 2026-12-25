@@ -5,11 +5,12 @@ from kivy.uix.label import Label
 from kivy.uix.button import Button
 from kivy.uix.widget import Widget
 from kivy.uix.boxlayout import BoxLayout
-from kivy.clock import Clock
+from kivy.clock import Clock, mainthread
 
 from utils import get_ip_address, get_network_info
 
-from fhem_connect import FhemConnect
+import threading
+
 
 class NetworkInfoPopup(Popup):
 
@@ -24,28 +25,43 @@ class NetworkInfoPopup(Popup):
         self.content.add_widget(self.button)
 
         self.is_visible = False
-        FhemConnect().addListener(self.update)
+        self._fetching = False
+        self._update_event = None
 
-    def update(self, ev):
-        #print 'NetworkInfoPopup.update()'
+    def update(self, *args):
+        if self._fetching:
+            return
+        self._fetching = True
+        threading.Thread(target=self._fetch_network_info, daemon=True).start()
 
+    def _fetch_network_info(self):
         wlan_device = 'wlan0'
-        bitrate, quality = get_network_info(wlan_device)
+        try:
+            bitrate, quality = get_network_info(wlan_device)
+            self._apply_network_info(wlan_device, bitrate, quality)
+        except Exception as e:
+            print('NetworkInfoPopup._fetch_network_info(): ', e)
+        finally:
+            self._fetching = False
 
-        self.title="Device '" + wlan_device + "' - Rate: %sMb/s - Quality: %d%%" % (bitrate, quality)
-
+    @mainthread
+    def _apply_network_info(self, wlan_device, bitrate, quality):
+        self.title = "Device '" + wlan_device + "' - Rate: %sMb/s - Quality: %d%%" % (bitrate, quality)
         if self.is_visible:
-            Clock.schedule_once(self.update, 2)
-        pass
+            if self._update_event is not None:
+                self._update_event.cancel()
+            self._update_event = Clock.schedule_once(self.update, 2)
 
     def on_open(self):
         #print('NetworkInfoPopup.on_open()')
         self.is_visible = True
-        self.update('')
+        self.update()
         pass
 
     def on_dismiss(self):
         #print('NetworkInfoPopup.on_dismiss()')
         self.is_visible = False
+        if self._update_event is not None:
+            self._update_event.cancel()
+            self._update_event = None
         pass
-

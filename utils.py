@@ -2,7 +2,7 @@
 
 
 from socket import socket, AF_INET, SOCK_DGRAM
-from threading import Timer
+from threading import Lock, Timer
 import os
 import sys
 import subprocess
@@ -27,13 +27,18 @@ def singleton(cls):
     return cls
 
 
+def _write_sysfs(path, value):
+    with open(path, 'w') as fh:
+        fh.write(str(value))
+
+
 def setBacklight(on):
     #print("setBacklight")
     if running_on_pi():
-        if on:
-            os.system('echo 1 > ' + bl_power_file)
-        else:
-            os.system('echo 0 > ' + bl_power_file)
+        try:
+            _write_sysfs(bl_power_file, 1 if on else 0)
+        except Exception:
+            print('utils.setBacklight() failed')
 
 
 last_brightness = 0
@@ -47,9 +52,8 @@ def set_backlight_brightness(b):
     if last_brightness == b:
         return
     try:
-        cmd = 'echo ' + str(b) + ' > ' + brightness_file
-        print('utils.set_backlight_brightness(%i): %s' % (b, cmd))
-        os.system(cmd)
+        print('utils.set_backlight_brightness(%i)' % b)
+        _write_sysfs(brightness_file, b)
         last_brightness = b
     except Exception:
         if running_on_pi():
@@ -87,7 +91,11 @@ def get_network_info(wlan_device):
         return bitrate, quality
 
     try:
-        output = subprocess.run(['iwconfig', 'wlan0'], stdout=subprocess.PIPE).stdout.decode('utf-8')
+        output = subprocess.run(
+            ['iwconfig', 'wlan0'],
+            stdout=subprocess.PIPE,
+            timeout=2,
+        ).stdout.decode('utf-8')
     except Exception as e:
         return bitrate, quality
     
@@ -123,6 +131,7 @@ class RepeatedTimer(object):
     def __init__(self, interval, function, *args, **kwargs):
         print('RepeatedTimer created', args)
         self._timer = None
+        self._lock = Lock()
         self.function = function
         self.interval = interval
         self.args = args
@@ -134,43 +143,43 @@ class RepeatedTimer(object):
         self.start()
 
     def _run(self):
-        self.is_running = False
-        # print 'self.to_be_stopped = %s' % self.to_be_stopped
-        if (self.to_be_stopped == False):
-            self.start()
-        # print 'self.to_be_stopped = %s' % self.to_be_stopped
-        if (self.to_be_stopped == False):
-            self.start()
-        # print 'self.to_be_stopped = %s' % self.to_be_stopped
-        if (self.to_be_stopped == False):
-            self.start()
-        # print('RepeatedTimer._run() ignore_next = ', self.ignore_next)
-        if (self.ignore_next):
-            # print('ignore first display_off')
-            self.ignore_next = False
-        else:
+        with self._lock:
+            self.is_running = False
+            stopped = self.to_be_stopped
+            ignore = self.ignore_next
+            if ignore:
+                self.ignore_next = False
+        if stopped:
+            return
+        self.start()
+        if not ignore:
             self.function(*self.args, **self.kwargs)
 
     def start(self):
-        if not self.is_running:
+        with self._lock:
+            if self.to_be_stopped or self.is_running:
+                return
             if self._timer is not None:
-                #print('RepeatedTimer(): deleting _timer')
-                del self._timer
+                self._timer.cancel()
             self._timer = Timer(self.interval, self._run)
+            self._timer.daemon = True
             self._timer.start()
             self.is_running = True
 
     def stop(self):
-        # print('RepeatedTimer.stop()')
-        self._timer.cancel()
-        self.is_running = False
+        with self._lock:
+            if self._timer is not None:
+                self._timer.cancel()
+            self.is_running = False
 
     def restart(self):
-        # print('RepeatedTimer.restart()')
         self.stop()
         self.start()
 
     def finish(self):
-        print('RepeatedTimer.finish()' , self.args)
-        self.to_be_stopped = True
-        self.stop()
+        print('RepeatedTimer.finish()', self.args)
+        with self._lock:
+            self.to_be_stopped = True
+            if self._timer is not None:
+                self._timer.cancel()
+            self.is_running = False

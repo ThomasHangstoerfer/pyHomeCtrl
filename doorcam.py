@@ -131,11 +131,10 @@ class DoorCam(BoxLayout):
         print('DoorCam.on_get_focus() self %s' % self)
         self.index = 0
         self.has_focus = True
+        if self.update_event is not None:
+            self.update_event.cancel()
+            self.update_event = None
         self.update('')
-        # self.update_event = Clock.schedule_interval(homectrlTabbedPanel.doorCamItem.subwidget.update, 2)
-        # if self.update_event is not None:
-        #   self.update_event = Clock.schedule_interval(self.update, 2)
-        self.update_event = Clock.schedule_once(self.update, 2)
 
     def on_release_focus(self):
         print('DoorCam.on_release_focus() self %s' % self)
@@ -143,6 +142,7 @@ class DoorCam(BoxLayout):
         if self.update_event is not None:
             print('self.update_event.cancel()')
             self.update_event.cancel()
+            self.update_event = None
 
 
 class DoorCamApp(App):

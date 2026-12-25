@@ -1,14 +1,7 @@
 # -*- coding: utf-8 -*-
 
 from kivy.clock import Clock
-#from threading import start_new_thread
-#import threading
-import _thread as thread
-from threading import Timer
-import sched
-import os
-import subprocess
-import time
+import threading
 
 import fhem # https://github.com/domschl/python-fhem
 try:
@@ -23,34 +16,40 @@ from utils import singleton
 class FhemConnect(object):
     __instance = None
 
-#    def __init__(self, server):
     def __init__(self, **kwargs):
 
         self.callbacks_update = CallbackList()
-        #server = 'pi'
         server = '192.168.1.2'
         self.fhem_server = server
         self.fh = fhem.Fhem(self.fhem_server, loglevel=0)
+        self._queue_started = False
+        self._connect_lock = threading.Lock()
         global fh
         fh = self.fh
-        self.connect()
+        threading.Thread(target=self.connect, daemon=True, name='fhem-connect').start()
 
 
     def connect(self, *args):
-        #print('FhemConnect.connect')
-        #self.homectrlTabbedPanel.smarthomeItem.subwidget.badItem.subwidget.temp = 'SDF'
-        self.fh.connect()
-        if ( self.fh.connected() == False ):
-            #print('FHEM not connected. Retrying.')
-            Clock.schedule_once(self.connect, 2)
+        with self._connect_lock:
+            if self.fh.connected():
+                self._start_queue()
+                return
+            self.fh.connect()
+            connected = self.fh.connected()
+
+        if not connected:
+            Clock.schedule_once(self._retry_connect, 2)
         else:
-            time.sleep(0.5)
-            #try:
-            #    #self.homectrlTabbedPanel.smarthomeItem.subwidget.badItem.subwidget.temp = self.fh.get_dev_reading("BadThermostat_Climate", "measured-temp")+u"°C"
-            #    print('TEMP: ' + self.fh.get_dev_reading("BadThermostat_Climate", "measured-temp"))
-            #except Exception as e:
-            #    print('FhemConnect.connect(): ', e)
-            thread.start_new_thread(self.queue_thread, (0,))
+            self._start_queue()
+
+    def _retry_connect(self, *args):
+        threading.Thread(target=self.connect, daemon=True, name='fhem-connect-retry').start()
+
+    def _start_queue(self):
+        if self._queue_started:
+            return
+        self._queue_started = True
+        threading.Thread(target=self.queue_thread, args=(0,), daemon=True, name='fhem-queue').start()
 
     def addListener(self, listener):
         self.callbacks_update.append(listener)
@@ -61,18 +60,7 @@ class FhemConnect(object):
 
         while True:
             ev = self.que.get()
-
-            #for key, val in homectrlTabbedPanel.smarthomeItem.subwidget.wohnzimmerItem.items():
-            #    print("key={0}, val={1}".format(key, val))
-            #print(homectrlTabbedPanel.ids.smarthome.sh_tab_panel)
-#            print(ev)
-
             self.callbacks_update.fire(ev)
-
-            #device = ev["device"]
-            #if ( device == "BadThermostat_Climate" ):
-            #    if ( ev["reading"] == "humidity" ):
-            #        print("FHEM-CONNECT: BadThermostat_Climate: Humidity: " + ev["value"])
 
             try:
                 self.que.task_done()

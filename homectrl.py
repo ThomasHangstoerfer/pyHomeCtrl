@@ -38,9 +38,9 @@ from fhem_connect import FhemConnect
 from wifi_state import WifiState
 from display_ctrl import DisplayControl
 from settings import Settings
-from utils import RepeatedTimer
 from hdc1008 import HDC1008
 from bh1750 import BH1750
+from sensor_poller import start_sensor_poller
 
 from dash_listen import DashListener
 from utils import running_on_pi, get_backlight_brightness
@@ -265,7 +265,9 @@ class SmartHomeTabbedPanel(TabbedPanel):
 
     def on_get_focus(self):
         print('SmartHomeTabbedPanel.on_get_focus()')
-        self.bind(current_tab=self.on_current_tab)
+        if not getattr(self, '_tab_focus_bound', False):
+            self.bind(current_tab=self.on_current_tab)
+            self._tab_focus_bound = True
         self.current_tab.on_get_focus()
 
     def on_release_focus(self):
@@ -330,8 +332,11 @@ phonecallpopup = PhoneCallPopup(auto_dismiss=False, title='Phone', size_hint=(0.
 class HomeCtrlApp(App):
     # last_mqtt_image_name = 'dont skip first image'
     last_mqtt_image_name = ''
-    mqtt_client = mqtt.Client('homectrl')
 
+    mqtt_client = mqtt.Client('homectrl')
+    #mqtt_client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, 'homectrl')
+
+    @mainthread
     def dash_pressed(self):
         print('dash_pressed')
         # homectrlTabbedPanel.switch( homectrlTabbedPanel.doorCamItem )
@@ -392,19 +397,23 @@ class HomeCtrlApp(App):
         print("MQTT: Subscribing to topic", "homectrl/screenshot")
         client.subscribe("homectrl/screenshot")
 
-    @mainthread
     def on_message(self, client, userdata, message):
-        payload = str(message.payload.decode("utf-8"))
-        #print('MQTT: on_message() mqtt-message for topic ' + message.topic + ' received ' + payload)
-        # print("MQTT: message topic=",message.topic)
-        # print("MQTT: message qos=",message.qos)
-        # print("MQTT: message retain flag=",message.retain)
-        if message.topic == 'cam/resetstream':
+        try:
+            payload = str(message.payload.decode("utf-8"))
+        except Exception as e:
+            print('MQTT: payload decode failed: %s' % e)
+            return
+        self.handle_mqtt_message(message.topic, payload)
+
+    @mainthread
+    def handle_mqtt_message(self, topic, payload):
+        #print('MQTT: on_message() mqtt-message for topic ' + topic + ' received ' + payload)
+        if topic == 'cam/resetstream':
             print('MQTT: DoorCam: reset stream')
             doorcampopup.reset_stream()
             pass
 
-        if message.topic == 'cam/newImage':
+        if topic == 'cam/newImage':
             if payload != self.last_mqtt_image_name:
                 filename = "/share/Download/today/" + payload
                 print("MQTT: DoorCam: new image " + payload + " -> switch to DoorCam hc._screen_manager.current: " + hc._screen_manager.current)
@@ -424,72 +433,72 @@ class HomeCtrlApp(App):
                 DisplayControl().displayOn()
             else:
                 print('MQTT: DoorCam: last_mqtt_image_name not changed')
-        if message.topic == 'homectrl/b':
+        if topic == 'homectrl/b':
             #print("MQTT: new brightness " + payload)
             DisplayControl().set_brightness_value(payload)  # e.g. '12 35' brightness 35 at 12 lux
-        if 'phone/' in  message.topic:
+        if 'phone/' in topic:
             #print("MQTT: new phone info: " + payload)
 
             # TODO es kann nur ein phonecall popup geben, das hier kann nur aktiviert werden,
             # wenn das andere popup in smarthome deaktiviert ist
-            phonecallpopup.handleMQTTMessage(message.topic, payload)
-        if message.topic == 'wz/stehlampe':
+            phonecallpopup.handleMQTTMessage(topic, payload)
+        if topic == 'wz/stehlampe':
             #print("MQTT: wz/stehlampe " + payload)
-            sh.handleMQTTMessage(message.topic, payload)
-        if message.topic == 'stehlampe/state':
+            sh.handleMQTTMessage(topic, payload)
+        if topic == 'stehlampe/state':
             #print("MQTT: stehlampe/state " + payload)
-            sh.handleMQTTMessage(message.topic, payload)
-        if "bad/" in message.topic:
-            #print("MQTT: " + message.topic + ": " + payload)
-            sh.handleMQTTMessage(message.topic, payload)
-        if 'energy/' in message.topic:
+            sh.handleMQTTMessage(topic, payload)
+        if "bad/" in topic:
+            #print("MQTT: " + topic + ": " + payload)
+            sh.handleMQTTMessage(topic, payload)
+        if 'energy/' in topic:
             #print("MQTT: new energy message for weather screen");
             weather_screen = hc._screen_manager.get_screen('weather')
-            weather_screen.subwidget.on_mqtt_message(message)
-        if 'fuel/' in message.topic:
+            weather_screen.subwidget.on_mqtt_message(topic, payload)
+        if 'fuel/' in topic:
             #print("MQTT: new fuel message for weather screen");
             weather_screen = hc._screen_manager.get_screen('weather')
-            weather_screen.subwidget.on_mqtt_message(message)
-        if 'vehicle/' in message.topic:
+            weather_screen.subwidget.on_mqtt_message(topic, payload)
+        if 'vehicle/' in topic:
             #print("MQTT: new vehicle message for weather screen");
             weather_screen = hc._screen_manager.get_screen('weather')
-            weather_screen.subwidget.on_mqtt_message(message)
-        if 'muell/next_event' in message.topic:
+            weather_screen.subwidget.on_mqtt_message(topic, payload)
+        if 'muell/next_event' in topic:
             #print("MQTT: new muell message for weather screen");
             weather_screen = hc._screen_manager.get_screen('weather')
-            weather_screen.subwidget.on_mqtt_message(message)
-        if 'weather/' in message.topic:
+            weather_screen.subwidget.on_mqtt_message(topic, payload)
+        if 'weather/' in topic:
             #print("MQTT: new weather message for weather screen");
             weather_screen = hc._screen_manager.get_screen('weather')
-            weather_screen.subwidget.on_mqtt_message(message)
-        if 'homectrl/pet' in message.topic:
+            weather_screen.subwidget.on_mqtt_message(topic, payload)
+        if 'homectrl/pet' in topic:
             #print("MQTT: new pet message for weather screen");
             weather_screen = hc._screen_manager.get_screen('weather')
-            weather_screen.subwidget.on_mqtt_message(message)
-        if 'garage/' in message.topic:
+            weather_screen.subwidget.on_mqtt_message(topic, payload)
+        if 'garage/' in topic:
             #print("MQTT: new garage message for weather screen");
             weather_screen = hc._screen_manager.get_screen('weather')
-            weather_screen.subwidget.on_mqtt_message(message)
-        if 'garagelinks/' in message.topic:
+            weather_screen.subwidget.on_mqtt_message(topic, payload)
+        if 'garagelinks/' in topic:
             #print("MQTT: new garagelinks message for weather screen");
             weather_screen = hc._screen_manager.get_screen('weather')
-            weather_screen.subwidget.on_mqtt_message(message)
-        if 'go-e/' in message.topic:
+            weather_screen.subwidget.on_mqtt_message(topic, payload)
+        if 'go-e/' in topic:
             #print("MQTT: new go-e message for weather screen");
             weather_screen = hc._screen_manager.get_screen('weather')
-            weather_screen.subwidget.on_mqtt_message(message)
-        if 'webradio/' in message.topic:
+            weather_screen.subwidget.on_mqtt_message(topic, payload)
+        if 'webradio/' in topic:
             #print("MQTT: new webradio message for weather screen");
             weather_screen = hc._screen_manager.get_screen('weather')
-            weather_screen.subwidget.on_mqtt_message(message)
-        if 'heizung/' in message.topic:
+            weather_screen.subwidget.on_mqtt_message(topic, payload)
+        if 'heizung/' in topic:
             #print("MQTT: new heizung message for weather screen");
             weather_screen = hc._screen_manager.get_screen('weather')
-            weather_screen.subwidget.on_mqtt_message(message)
-        if message.topic == 'homectrl/screenshot':
+            weather_screen.subwidget.on_mqtt_message(topic, payload)
+        if topic == 'homectrl/screenshot':
             # Payload may be an absolute path or empty; empty falls back to a
             # counter-based file in the CWD. Window.screenshot() must run on
-            # the Kivy main thread; on_message is already @mainthread.
+            # the Kivy main thread.
             filename = payload if payload else 'screenshot%(counter)04d.png'
             try:
                 path = Window.screenshot(name=filename)
@@ -508,10 +517,10 @@ class HomeCtrlApp(App):
 
     def update_mqtt(self, *args):
         if running_on_pi():
-            temp, humid = HDC1008().read_values()
+            temp, humid = HDC1008().get_cached_values()
             self.mqtt_client.publish('homectrl/temperature', temp)
             self.mqtt_client.publish('homectrl/humidity', humid)
-            lum = BH1750().readLight()
+            lum = BH1750().get_cached_light()
             self.mqtt_client.publish('homectrl/luminosity', int(lum))
             self.mqtt_client.publish('homectrl/brightness', get_backlight_brightness())
 
@@ -520,6 +529,7 @@ class HomeCtrlApp(App):
         hc._screen_manager.current = 'weather'
 
     def build(self):
+        start_sensor_poller()
         DisplayControl().displayOn()
         DisplayControl().on_DisplaySwitchedOn(self.on_display_switched_on)
         print('DisplayControl.display_is_off %s' % DisplayControl.display_is_off)

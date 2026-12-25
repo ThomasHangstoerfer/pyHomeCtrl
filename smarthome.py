@@ -11,7 +11,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.popup import Popup
 from kivy.lang import Builder
 from kivy.properties import NumericProperty, ObjectProperty, StringProperty, ListProperty
-from kivy.clock import Clock
+from kivy.clock import Clock, mainthread
 from kivy.graphics import Line
 from kivy.network.urlrequest import UrlRequest
 #from threading import start_new_thread
@@ -437,6 +437,7 @@ class Smarthome:
         if topic == "philipp/heizung/controlMode":
             self.smarthomewidget.dilliItem.subwidget.actuator_dilli = payload
 
+    @mainthread
     def update(self, ev):
         # for key, val in homectrlTabbedPanel.smarthomeItem.subwidget.wohnzimmerItem.items():
         #     print("key={0}, val={1}".format(key, val))
@@ -455,7 +456,7 @@ class Smarthome:
                 self.smarthomewidget.badItem.subwidget.desired_temp = ev["value"] + u"°C"
         elif device == "BadFenster":
             print("BadFenster: " + ev["value"])
-            self.smarthomewidget.badItem.subwidget.window = "zu" if (FhemConnect().fh.get_dev_reading("BadFenster", "state")=="closed") else "offen"
+            self.smarthomewidget.badItem.subwidget.window = "zu" if (ev["value"] == "closed") else "offen"
         elif device == "BadHeizung":
             if ev["reading"] == "actuator":
                 print("BadHeizung: actuator: " + ev["value"])
@@ -471,7 +472,6 @@ class Smarthome:
                 print("WzStehlampe: " + ev["value"])
                 #main_screen.stehlampe = ev["value"]
                 self.smarthomewidget.wohnzimmerItem.subwidget.set_status_WzStehlampe( ev["value"] )
-                print('WzStehlampe state: %s' % FhemConnect().fh.get_dev_reading("WzStehlampe", "state") )
         elif device == "WzDeckenlampe":
             if ev["reading"] == "STATE":
                 print("WzDeckenlampe: " + ev["value"])
