@@ -333,8 +333,7 @@ class HomeCtrlApp(App):
     # last_mqtt_image_name = 'dont skip first image'
     last_mqtt_image_name = ''
 
-    mqtt_client = mqtt.Client('homectrl')
-    #mqtt_client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, 'homectrl')
+    mqtt_client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION1, 'homectrl')
 
     @mainthread
     def dash_pressed(self):
